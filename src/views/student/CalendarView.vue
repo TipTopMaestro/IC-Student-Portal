@@ -3,7 +3,7 @@
     <!-- Header -->
     <div>
       <h1 class="font-pixel text-2xl sm:text-3xl text-gray-900 lowercase tracking-tight">calendar</h1>
-      <p class="text-sm text-gray-500 mt-0.5">View attendance events and important academic dates</p>
+      <p class="text-sm text-gray-500 mt-0.5">View attendance events, elections, and important academic dates</p>
     </div>
 
     <!-- 01 — monthly schedule -->
@@ -95,19 +95,25 @@
               >
                 {{ day.date }}
               </span>
-              <span v-if="day.events && day.events.length > 0" class="w-1.5 h-1.5 rounded-full bg-ic-secondary shrink-0 hidden sm:block"></span>
+              <span
+                v-if="day.events && day.events.length > 0"
+                class="w-1.5 h-1.5 rounded-full shrink-0 hidden sm:block"
+                :class="day.events.some(item => item.kind === 'election' && item.status === 'ongoing') ? 'bg-emerald-500' : 'bg-ic-secondary'"
+              ></span>
             </div>
 
-            <!-- Event Tags in Cell -->
+            <!-- Event & Election Tags in Cell -->
             <div v-if="day.events && day.events.length > 0" class="space-y-1 mt-1">
               <div
                 v-for="event in day.events.slice(0, 2)"
-                :key="event.id"
+                :key="event.uid"
                 @click="openEventModal(event)"
-                class="font-mono text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md truncate font-medium border border-[#640D5F]/15 bg-[#640D5F]/[0.06] text-[#520B4D] hover:bg-[#640D5F]/[0.12] transition-colors cursor-pointer block leading-tight"
-                :title="event.name"
+                class="font-mono text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md truncate font-medium border transition-colors cursor-pointer flex items-center gap-1 leading-tight"
+                :class="getCalendarPillClass(event)"
+                :title="event.kind === 'election' ? `Election: ${event.name}` : event.name"
               >
-                {{ event.name }}
+                <Vote v-if="event.kind === 'election'" class="w-2.5 h-2.5 shrink-0" :stroke-width="2.2" />
+                <span class="truncate">{{ event.name }}</span>
               </div>
               <p 
                 v-if="day.events.length > 2" 
@@ -126,7 +132,7 @@
     <div class="space-y-3">
       <div class="flex items-center justify-between px-1">
         <span class="font-pixel text-sm text-gray-400 lowercase">02 — event directory</span>
-        <span class="font-mono text-[11px] font-medium text-gray-400 uppercase tracking-wider">{{ allEvents.length }} total events</span>
+        <span class="font-mono text-[11px] font-medium text-gray-400 uppercase tracking-wider">{{ directoryCountLabel }}</span>
       </div>
 
       <!-- Events List Skeleton -->
@@ -155,34 +161,54 @@
         <div v-else class="space-y-3">
           <div 
             v-for="event in allEvents" 
-            :key="event.id"
+            :key="event.uid"
             @click="openEventModal(event)"
             class="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-[0_2px_8px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_8px_24px_-6px_rgba(0,0,0,0.08)] transition-all duration-300 cursor-pointer group"
           >
             <div class="flex items-center justify-between gap-4">
               <div class="flex items-center gap-3.5 min-w-0 flex-1">
                 <!-- Date Badge Block -->
-                <div class="w-11 h-11 rounded-xl bg-gray-50 flex flex-col items-center justify-center shrink-0 border border-gray-200 select-none">
-                  <span class="font-mono text-[9px] font-semibold text-ic-secondary tracking-wider leading-none uppercase">{{ getEventMonth(event) }}</span>
-                  <span class="font-pixel text-base text-gray-900 leading-tight mt-0.5">{{ getEventDay(event) }}</span>
+                <div
+                  class="w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 border select-none"
+                  :class="event.kind === 'election'
+                    ? (event.status === 'ongoing' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-purple-50 border-purple-200 text-ic-primary')
+                    : 'bg-gray-50 border-gray-200'"
+                >
+                  <Vote v-if="event.kind === 'election'" class="w-5 h-5" :stroke-width="1.9" />
+                  <template v-else>
+                    <span class="font-mono text-[9px] font-semibold text-ic-secondary tracking-wider leading-none uppercase">{{ getEventMonth(event) }}</span>
+                    <span class="font-pixel text-base text-gray-900 leading-tight mt-0.5">{{ getEventDay(event) }}</span>
+                  </template>
                 </div>
 
                 <!-- Event Details -->
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2 mb-1">
+                  <div class="flex flex-wrap items-center gap-2 mb-1">
                     <h3 class="text-sm font-semibold text-gray-900 truncate group-hover:text-ic-primary transition-colors leading-tight">{{ event.name }}</h3>
+                    <span
+                      v-if="event.kind === 'election'"
+                      class="inline-flex items-center rounded-full border border-[#640D5F]/15 bg-[#640D5F]/[0.05] px-2 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wider text-[#520B4D] shrink-0"
+                    >
+                      election
+                    </span>
                     <span 
                       class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wider shrink-0"
                       :class="getStatusBadgeClass(event.status)"
                     >
                       <span class="w-1 h-1 rounded-full" :class="getStatusDotClass(event.status)"></span>
-                      {{ event.status }}
+                      {{ getStatusLabel(event) }}
                     </span>
                   </div>
                   <p class="font-mono text-[11px] text-gray-400 uppercase tracking-wider truncate">
-                    <span>{{ formatDateRange(event) }}</span>
-                    <span v-if="event.semester"> · {{ event.semester }} Semester</span>
-                    <span v-if="event.academicYear"> · AY {{ event.academicYear }}</span>
+                    <template v-if="event.kind === 'election'">
+                      <span>{{ formatElectionWindow(event) }}</span>
+                      <span v-if="event.instituteAcronym"> · {{ event.instituteAcronym }}</span>
+                    </template>
+                    <template v-else>
+                      <span>{{ formatDateRange(event) }}</span>
+                      <span v-if="event.semester"> · {{ event.semester }} Semester</span>
+                      <span v-if="event.academicYear"> · AY {{ event.academicYear }}</span>
+                    </template>
                   </p>
                 </div>
               </div>
@@ -226,8 +252,14 @@
                 <div>
                   <h4 class="font-semibold text-base leading-tight">{{ selectedEvent.name }}</h4>
                   <p class="font-mono text-[11px] text-white/80 mt-0.5 uppercase tracking-wider">
-                    <span v-if="selectedEvent.semester">{{ selectedEvent.semester }} Semester </span>
-                    <span v-if="selectedEvent.academicYear">AY {{ selectedEvent.academicYear }}</span>
+                    <template v-if="selectedEvent.kind === 'election'">
+                      <span>Election</span>
+                      <span v-if="selectedEvent.instituteAcronym"> · {{ selectedEvent.instituteAcronym }}</span>
+                    </template>
+                    <template v-else>
+                      <span v-if="selectedEvent.semester">{{ selectedEvent.semester }} Semester </span>
+                      <span v-if="selectedEvent.academicYear">AY {{ selectedEvent.academicYear }}</span>
+                    </template>
                   </p>
                 </div>
               </div>
@@ -235,7 +267,17 @@
 
             <!-- Modal Body Content -->
             <div class="p-6 space-y-4.5">
-              <div>
+              <div v-if="selectedEvent.kind === 'election'">
+                <h5 class="font-mono text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Voting Details</h5>
+                <p class="text-sm text-gray-700 leading-relaxed">
+                  {{ selectedEvent.status === 'ongoing'
+                    ? 'Polls are currently open. Cast your vote in the IC Elections Management System before the voting window closes.'
+                    : selectedEvent.status === 'completed'
+                      ? 'This election has concluded. Open the voting portal to review election updates.'
+                      : 'This election is scheduled on the voting system. Open the voting portal to check candidates and ballot details.' }}
+                </p>
+              </div>
+              <div v-else>
                 <h5 class="font-mono text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Description</h5>
                 <p class="text-sm text-gray-700 leading-relaxed">{{ selectedEvent.description || 'No detailed description provided for this academic event.' }}</p>
               </div>
@@ -248,10 +290,16 @@
                     :class="getStatusBadgeClass(selectedEvent.status)"
                   >
                     <span class="w-1 h-1 rounded-full" :class="getStatusDotClass(selectedEvent.status)"></span>
-                    {{ selectedEvent.status }}
+                    {{ getStatusLabel(selectedEvent) }}
                   </span>
                 </div>
-                <div>
+                <div v-if="selectedEvent.kind === 'election'">
+                  <h5 class="font-mono text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Institute</h5>
+                  <p class="font-mono text-xs text-gray-800 font-semibold">
+                    {{ selectedEvent.instituteName || selectedEvent.instituteAcronym || 'N/A' }}
+                  </p>
+                </div>
+                <div v-else>
                   <h5 class="font-mono text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Academic Year</h5>
                   <p class="font-mono text-xs text-gray-800 font-semibold">
                     {{ selectedEvent.academicYear || 'N/A' }}
@@ -260,13 +308,28 @@
               </div>
 
               <div class="border-t border-gray-100 pt-4">
-                <span class="font-mono text-[10px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Event Schedule</span>
-                <span class="text-xs text-gray-800 font-semibold font-mono">{{ formatDateRange(selectedEvent) }}</span>
+                <span class="font-mono text-[10px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">
+                  {{ selectedEvent.kind === 'election' ? 'Voting Window' : 'Event Schedule' }}
+                </span>
+                <span class="text-xs text-gray-800 font-semibold font-mono">
+                  {{ selectedEvent.kind === 'election' ? formatElectionWindow(selectedEvent) : formatDateRange(selectedEvent) }}
+                </span>
               </div>
             </div>
 
             <!-- Modal Action Button -->
-            <div class="px-6 pb-6 pt-2">
+            <div class="px-6 pb-6 pt-2 flex flex-col gap-2">
+              <button
+                v-if="selectedEvent.kind === 'election'"
+                @click="openVotingPortal"
+                class="w-full py-2.5 inline-flex items-center justify-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider rounded-xl transition-colors focus:outline-none cursor-pointer"
+                :class="selectedEvent.status === 'ongoing'
+                  ? 'bg-ic-primary hover:bg-primary-800 text-white shadow-[0_1px_2px_rgba(100,13,95,0.25)]'
+                  : 'bg-purple-50 hover:bg-purple-100 border border-purple-200 text-ic-primary'"
+              >
+                <span>{{ selectedEvent.status === 'ongoing' ? 'Vote Now' : 'Open Voting Portal' }}</span>
+                <ArrowUpRight class="w-3.5 h-3.5" :stroke-width="2" />
+              </button>
               <button 
                 @click="closeEventModal" 
                 class="w-full py-2.5 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 font-mono text-[11px] font-medium uppercase tracking-wider rounded-xl transition-colors focus:outline-none cursor-pointer"
@@ -283,8 +346,12 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { Vote, ArrowUpRight } from 'lucide-vue-next'
 import { listInstituteEvents } from '@/services/eventService'
+import { getCalendarElections } from '@/services/dashboardService'
 
+const router = useRouter()
 const currentDate = ref(new Date())
 const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const isLoading = ref(false)
@@ -298,24 +365,62 @@ const currentMonthYear = computed(() => {
   return currentDate.value.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 })
 
+const directoryCountLabel = computed(() => {
+  const electionCount = allEvents.value.filter(i => i.kind === 'election').length
+  const eventCount = allEvents.value.length - electionCount
+  if (electionCount === 0) return `${eventCount} total events`
+  if (eventCount === 0) return `${electionCount} ${electionCount === 1 ? 'election' : 'elections'}`
+  return `${electionCount} ${electionCount === 1 ? 'election' : 'elections'} · ${eventCount} ${eventCount === 1 ? 'event' : 'events'}`
+})
+
+const parseCalendarDate = (dateStr) => {
+  if (!dateStr || typeof dateStr !== 'string') return null
+  const dateOnlyMatch = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (dateOnlyMatch) {
+    return new Date(Number(dateOnlyMatch[1]), Number(dateOnlyMatch[2]) - 1, Number(dateOnlyMatch[3]))
+  }
+  const parsed = new Date(dateStr)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+const getElectionStatus = (election) => {
+  if (election.status === 'completed' || election.status === 'ongoing') {
+    return election.status
+  }
+  const now = new Date()
+  const start = parseCalendarDate(election.start_at)
+  const end = parseCalendarDate(election.end_at)
+  if (end && now > end) return 'completed'
+  if (start && end && now >= start && now <= end) return 'ongoing'
+  return election.status || 'upcoming'
+}
+
 const loadEvents = async () => {
   isLoading.value = true
   try {
-    const result = await listInstituteEvents({ per_page: 100 })
-    if (result.success) {
-      const responseData = result.data.data || result.data
-      const items = responseData.data || responseData
-      const eventList = Array.isArray(items) ? items : []
+    const [eventsRes, electionsRes] = await Promise.allSettled([
+      listInstituteEvents({ per_page: 100 }),
+      getCalendarElections()
+    ])
 
-      allEvents.value = eventList.map(e => {
-        const now = new Date()
-        const start = e.start_date ? new Date(e.start_date) : null
-        const end = e.end_date ? new Date(e.end_date) : null
+    const items = []
+
+    if (eventsRes.status === 'fulfilled' && eventsRes.value.success) {
+      const responseData = eventsRes.value.data.data || eventsRes.value.data
+      const rawEvents = responseData.data || responseData
+      const eventList = Array.isArray(rawEvents) ? rawEvents : []
+      const now = new Date()
+
+      eventList.forEach(e => {
+        const start = parseCalendarDate(e.start_date)
+        const end = parseCalendarDate(e.end_date)
         let status = 'upcoming'
         if (end && now > end) status = 'completed'
         else if (start && now >= start) status = 'ongoing'
 
-        return {
+        items.push({
+          uid: `event-${e.id}`,
+          kind: 'event',
           id: e.id,
           name: e.attendance_event?.event_name || e.event_name || 'Unnamed Event',
           description: e.attendance_event?.description || '',
@@ -324,11 +429,41 @@ const loadEvents = async () => {
           semester: e.semester || null,
           academicYear: e.academic_year || null,
           status
-        }
+        })
       })
     }
+
+    if (electionsRes.status === 'fulfilled' && electionsRes.value.success) {
+      const rawElections = electionsRes.value.data.elections || []
+      rawElections.forEach(el => {
+        items.push({
+          uid: `election-${el.id}`,
+          kind: 'election',
+          id: el.id,
+          name: el.name || 'Election',
+          description: '',
+          startDate: el.start_at,
+          endDate: el.end_at,
+          instituteName: el.institute_name || '',
+          instituteAcronym: el.institute_acronym || '',
+          status: getElectionStatus(el)
+        })
+      })
+    }
+
+    // Prioritize ongoing elections, then chronological order by start date
+    items.sort((a, b) => {
+      const aLive = a.kind === 'election' && a.status === 'ongoing' ? 0 : 1
+      const bLive = b.kind === 'election' && b.status === 'ongoing' ? 0 : 1
+      if (aLive !== bLive) return aLive - bLive
+      const aMs = parseCalendarDate(a.startDate)?.getTime() ?? 0
+      const bMs = parseCalendarDate(b.startDate)?.getTime() ?? 0
+      return bMs - aMs
+    })
+
+    allEvents.value = items
   } catch (err) {
-    console.error('Failed to load events:', err)
+    console.error('Failed to load calendar items:', err)
   }
   isLoading.value = false
 }
@@ -357,16 +492,15 @@ const calendarDays = computed(() => {
   // Current month days
   for (let i = 1; i <= lastDate; i++) {
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`
-    const dayDate = new Date(dateStr)
+    const d = new Date(year, month, i)
 
-    // Find events that span this day
+    // Find events & elections that span this day
     const dayEvents = allEvents.value.filter(e => {
-      const start = e.startDate ? new Date(e.startDate) : null
-      const end = e.endDate ? new Date(e.endDate) : null
+      const start = parseCalendarDate(e.startDate)
+      const end = parseCalendarDate(e.endDate)
       if (!start) return false
       const s = new Date(start.getFullYear(), start.getMonth(), start.getDate())
       const en = end ? new Date(end.getFullYear(), end.getMonth(), end.getDate()) : s
-      const d = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate())
       return d >= s && d <= en
     })
 
@@ -401,22 +535,63 @@ const goToToday = () => {
 }
 
 const getEventMonth = (event) => {
-  if (!event?.startDate) return '--'
-  return new Date(event.startDate).toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
+  const d = parseCalendarDate(event?.startDate)
+  if (!d) return '--'
+  return d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
 }
 
 const getEventDay = (event) => {
-  if (!event?.startDate) return '--'
-  return String(new Date(event.startDate).getDate()).padStart(2, '0')
+  const d = parseCalendarDate(event?.startDate)
+  if (!d) return '--'
+  return String(d.getDate()).padStart(2, '0')
 }
 
 const formatDateRange = (event) => {
-  if (!event?.startDate) return 'No date specified'
+  const startDate = parseCalendarDate(event?.startDate)
+  if (!startDate) return 'No date specified'
   const opts = { month: 'short', day: 'numeric', year: 'numeric' }
-  const start = new Date(event.startDate).toLocaleDateString('en-US', opts)
-  if (!event.endDate || event.endDate === event.startDate) return start
-  const end = new Date(event.endDate).toLocaleDateString('en-US', opts)
-  return `${start} – ${end}`
+  const start = startDate.toLocaleDateString('en-US', opts)
+  const endDate = parseCalendarDate(event?.endDate)
+  if (!endDate || event.endDate === event.startDate) return start
+  const end = endDate.toLocaleDateString('en-US', opts)
+  return start === end ? start : `${start} – ${end}`
+}
+
+const formatElectionWindow = (election) => {
+  const start = parseCalendarDate(election?.startDate)
+  const end = parseCalendarDate(election?.endDate)
+  if (!start) return 'Schedule TBA'
+  const fmt = { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }
+  if (!end) return start.toLocaleString('en-US', fmt)
+  const sameDay =
+    start.getFullYear() === end.getFullYear() &&
+    start.getMonth() === end.getMonth() &&
+    start.getDate() === end.getDate()
+  if (sameDay) {
+    const dayStr = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    const startTime = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    const endTime = end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    return `${dayStr} · ${startTime} – ${endTime}`
+  }
+  return `${start.toLocaleString('en-US', fmt)} – ${end.toLocaleString('en-US', fmt)}`
+}
+
+const getStatusLabel = (item) => {
+  if (item?.kind === 'election' && item.status === 'ongoing') return 'Polls Open'
+  return item?.status || 'upcoming'
+}
+
+const getCalendarPillClass = (item) => {
+  if (item.kind === 'election') {
+    if (item.status === 'ongoing') {
+      return 'border-emerald-700/20 bg-emerald-600/[0.08] text-emerald-800 hover:bg-emerald-600/[0.15]'
+    }
+    if (item.status === 'completed') {
+      return 'border-gray-200 bg-gray-100 text-gray-500 hover:bg-gray-200/70'
+    }
+    return 'border-[#640D5F]/20 bg-[#640D5F]/[0.08] text-[#520B4D] hover:bg-[#640D5F]/[0.14]'
+  }
+  return 'border-[#640D5F]/15 bg-[#640D5F]/[0.06] text-[#520B4D] hover:bg-[#640D5F]/[0.12]'
 }
 
 // Custom editorial status badges (no generic AI colors)
@@ -447,6 +622,11 @@ const openEventModal = (event) => {
 const closeEventModal = () => {
   eventModalOpen.value = false
   selectedEvent.value = null
+}
+
+const openVotingPortal = () => {
+  const resolved = router.resolve({ name: 'sso-redirect', query: { sys: 'voting' } })
+  window.open(resolved.href, '_blank', 'noopener,noreferrer')
 }
 
 onMounted(() => {

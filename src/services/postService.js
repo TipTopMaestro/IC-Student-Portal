@@ -12,6 +12,7 @@ const invalidatePostCaches = () => {
   try {
     invalidateCachePattern('posts')
     invalidateApiCachePattern('/api/v1/posts/')
+    invalidateApiCachePattern('/api/v1/summaries/happening-today/')
   } catch (e) {
     console.warn('⚠️ Non-fatal cache invalidation error:', e)
   }
@@ -134,6 +135,18 @@ export const createPost = async (postData, images = [], options = {}) => {
     formData.append('category', postData.category || 'general')
     formData.append('visibility', postData.visibility || 'public')
     formData.append('disable_comments', postData.disable_comments || false)
+
+    // Optional Today's Board scheduling fields
+    if (postData.event_start_date) {
+      formData.append('event_start_date', postData.event_start_date)
+      formData.append('event_end_date', postData.event_end_date || postData.event_start_date)
+      if (postData.highlight_title) {
+        formData.append('highlight_title', postData.highlight_title)
+      }
+      if (postData.event_location_or_time) {
+        formData.append('event_location_or_time', postData.event_location_or_time)
+      }
+    }
     
     // Append images if any
     if (images.length > 0) {
@@ -195,6 +208,10 @@ export const updatePost = async (postId, postData, newImages = [], removeMediaId
     if (postData.category !== undefined) formData.append('category', postData.category)
     if (postData.visibility !== undefined) formData.append('visibility', postData.visibility)
     if (postData.disable_comments !== undefined) formData.append('disable_comments', postData.disable_comments)
+    if (postData.highlight_title !== undefined) formData.append('highlight_title', postData.highlight_title ?? '')
+    if (postData.event_start_date !== undefined) formData.append('event_start_date', postData.event_start_date ?? '')
+    if (postData.event_end_date !== undefined) formData.append('event_end_date', postData.event_end_date ?? '')
+    if (postData.event_location_or_time !== undefined) formData.append('event_location_or_time', postData.event_location_or_time ?? '')
 
     if (newImages && newImages.length > 0) {
       newImages.forEach((image) => {
@@ -293,7 +310,7 @@ const normalizeMediaUrl = (url) => {
  * @param {Object} post - Post object
  * @returns {Object} Post with normalized media URLs
  */
-const normalizePostMedia = (post) => {
+export const normalizePostMedia = (post) => {
   if (!post) return post
   
 

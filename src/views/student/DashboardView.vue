@@ -31,6 +31,24 @@
     <!-- Loading Skeleton (Matches the actual structure) -->
     <div v-if="isLoading" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div class="lg:col-span-2 space-y-6">
+        <!-- Happening Today Skeleton -->
+        <div class="space-y-3">
+          <div class="flex justify-between items-center px-1">
+            <div class="h-4 bg-gray-200 rounded w-36 animate-pulse"></div>
+            <div class="h-3 bg-gray-200 rounded w-16 animate-pulse"></div>
+          </div>
+          <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden divide-y divide-gray-100">
+            <div v-for="i in 2" :key="'today-skel-'+i" class="px-5 py-3.5 flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-gray-100 animate-pulse shrink-0"></div>
+              <div class="flex-1 space-y-2 min-w-0">
+                <div class="h-3.5 bg-gray-200 rounded w-2/5 animate-pulse"></div>
+                <div class="h-2.5 bg-gray-200 rounded w-3/5 animate-pulse"></div>
+              </div>
+              <div class="h-7 bg-gray-100 rounded-xl w-20 animate-pulse shrink-0"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- Upcoming Events Skeleton -->
         <div class="space-y-3">
           <div class="flex justify-between items-center px-1">
@@ -109,10 +127,34 @@
       <!-- Left Column: Feed + Events Card (2 cols) -->
       <div class="lg:col-span-2 space-y-5">
         
+        <!-- Happening Today Section -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <span class="font-pixel text-sm text-gray-900 lowercase">01 — happening today</span>
+            <span
+              v-if="happeningTodayCount > 0"
+              class="font-mono text-[11px] font-medium text-ic-primary uppercase tracking-wider tabular-nums"
+            >
+              {{ happeningTodayCount }} today
+            </span>
+          </div>
+
+          <HappeningTodayCard
+            :elections="todayData.elections"
+            :events="todayData.events"
+            :posts="todayData.posts"
+            :next-upcoming-event="todayData.next_upcoming_event"
+            :today-date="todayData.date"
+            @open-event="openTodayEventModal"
+            @open-post="openTodayPostModal"
+            @open-voting="handleOpenVoting"
+          />
+        </div>
+
         <!-- Upcoming Events Section -->
         <div class="space-y-3">
           <div class="flex items-center justify-between px-1">
-            <span class="font-pixel text-sm text-gray-400 lowercase">01 — upcoming events</span>
+            <span class="font-pixel text-sm text-gray-400 lowercase">02 — upcoming events</span>
             <router-link 
               to="/calendar" 
               class="font-mono text-[11px] font-medium text-gray-400 hover:text-ic-primary uppercase tracking-wider transition-colors inline-flex items-center gap-1"
@@ -254,7 +296,7 @@
         <!-- Recent Posts Feed -->
         <div class="space-y-3">
           <div class="flex items-center justify-between px-1">
-            <span class="font-pixel text-sm text-gray-400 lowercase">02 — recent posts</span>
+            <span class="font-pixel text-sm text-gray-400 lowercase">03 — recent posts</span>
             <router-link
               to="/posts"
               class="font-mono text-[11px] font-medium uppercase tracking-wider text-gray-400 hover:text-ic-primary transition-colors inline-flex items-center gap-1"
@@ -577,7 +619,28 @@
 
               <div v-if="selectedEvent.dateRange" class="border-t border-gray-100 pt-4">
                 <span class="font-mono text-[10px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Event Schedule</span>
-                <span class="text-xs text-gray-700 font-semibold font-mono">{{ selectedEvent.dateRange }}</span>
+                <span class="text-xs text-gray-700 font-semibold font-mono tabular-nums">{{ selectedEvent.dateRange }}</span>
+              </div>
+
+              <!-- Today's RFID Checkpoint Schedule (when opened from Happening Today) -->
+              <div v-if="selectedEventCheckpoints.length > 0" class="border-t border-gray-100 pt-4">
+                <span class="font-mono text-[10px] font-semibold text-gray-400 uppercase tracking-wider block mb-2">Today's Checkpoints</span>
+                <div class="grid grid-cols-2 gap-2">
+                  <div
+                    v-for="cp in selectedEventCheckpoints"
+                    :key="cp.key"
+                    class="rounded-xl border px-3 py-2"
+                    :class="cp.checked ? 'border-emerald-200 bg-emerald-50/70' : 'border-gray-200 bg-gray-50/70'"
+                  >
+                    <p class="font-mono text-[10px] font-semibold uppercase tracking-wider" :class="cp.checked ? 'text-emerald-700' : 'text-gray-600'">
+                      {{ cp.label }}
+                    </p>
+                    <p class="font-mono text-[11px] text-gray-700 tabular-nums mt-0.5">{{ cp.range }}</p>
+                    <p v-if="cp.checked" class="font-mono text-[10px] text-emerald-700 tabular-nums mt-0.5">
+                      Checked {{ cp.checkedTime }}
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -594,17 +657,32 @@
         </div>
       </Transition>
     </Teleport>
+    <!-- Inline Post Reader Modal (for posts opened from Happening Today) -->
+    <PostModal
+      v-if="selectedPost"
+      :is-open="postModalOpen"
+      :post="selectedPost"
+      :is-liked="!!postLikedMap[selectedPost.id]"
+      :local-reaction-count="postReactionCounts[selectedPost.id] ?? selectedPost.reaction_counts?.total ?? 0"
+      @close="closeTodayPostModal"
+      @toggle-reaction="handleTogglePostReaction"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { getStudentFees } from '@/services/feeService'
 import { listInstituteEvents, listAttendanceRecords } from '@/services/eventService'
-import { listPosts, extractPosts } from '@/services/postService'
+import { listPosts, extractPosts, reactToPost, removeReaction } from '@/services/postService'
+import { getHappeningToday } from '@/services/dashboardService'
 import PostFeedItem from '@/components/posts/PostFeedItem.vue'
+import PostModal from '@/components/posts/PostModal.vue'
+import HappeningTodayCard from '@/components/dashboard/HappeningTodayCard.vue'
 
+const router = useRouter()
 const authStore = useAuthStore()
 
 // Computed student profile details
@@ -678,13 +756,137 @@ const upcomingEventsList = ref([])
 const postsLoading = ref(true)
 const recentPosts = ref([])
 
+// Happening Today state
+const todayData = ref({
+  date: '',
+  timezone: 'Asia/Manila',
+  elections: [],
+  events: [],
+  posts: [],
+  next_upcoming_event: null
+})
+
+const happeningTodayCount = computed(() => {
+  return (
+    todayData.value.elections.length +
+    todayData.value.events.length +
+    todayData.value.posts.length
+  )
+})
+
+// Inline Post Modal state for Happening Today scheduled posts
+const postModalOpen = ref(false)
+const selectedPost = ref(null)
+const postLikedMap = ref({})
+const postReactionCounts = ref({})
+
+const openTodayPostModal = (post) => {
+  selectedPost.value = post
+  if (postReactionCounts.value[post.id] === undefined) {
+    postReactionCounts.value[post.id] = post.reaction_counts?.total ?? 0
+  }
+  postModalOpen.value = true
+}
+
+const closeTodayPostModal = () => {
+  postModalOpen.value = false
+}
+
+const handleTogglePostReaction = async (postId) => {
+  const currentlyLiked = !!postLikedMap.value[postId]
+  const currentCount = postReactionCounts.value[postId] ?? 0
+  postLikedMap.value = { ...postLikedMap.value, [postId]: !currentlyLiked }
+  postReactionCounts.value = {
+    ...postReactionCounts.value,
+    [postId]: currentlyLiked ? Math.max(0, currentCount - 1) : currentCount + 1
+  }
+
+  const res = currentlyLiked ? await removeReaction(postId) : await reactToPost(postId, 'heart')
+  if (!res.success) {
+    postLikedMap.value = { ...postLikedMap.value, [postId]: currentlyLiked }
+    postReactionCounts.value = { ...postReactionCounts.value, [postId]: currentCount }
+  }
+}
+
+const handleOpenVoting = () => {
+  const resolved = router.resolve({ name: 'sso-redirect', query: { sys: 'voting' } })
+  window.open(resolved.href, '_blank', 'noopener,noreferrer')
+}
+
 // Interactive Event Modal State
 const eventModalOpen = ref(false)
 const selectedEvent = ref({})
 
+const formatTimeLabel = (timeStr) => {
+  if (!timeStr || typeof timeStr !== 'string') return ''
+  const [hStr, mStr] = timeStr.split(':')
+  const h = Number(hStr)
+  const m = Number(mStr)
+  if (Number.isNaN(h) || Number.isNaN(m)) return timeStr
+  const period = h >= 12 ? 'PM' : 'AM'
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`
+}
+
+const selectedEventCheckpoints = computed(() => {
+  const s = selectedEvent.value?.todaySetting
+  if (!s) return []
+  const att = selectedEvent.value?.studentAttendance || {}
+  const list = [
+    {
+      key: 'morning_in',
+      label: 'Morning In',
+      enabled: !!s.has_morning_in,
+      start: s.checkin_start,
+      end: s.checkin_end,
+      checkedAt: att.morning_check_in
+    },
+    {
+      key: 'morning_out',
+      label: 'Morning Out',
+      enabled: !!s.has_morning_out,
+      start: s.checkout_start,
+      end: s.checkout_end,
+      checkedAt: att.morning_check_out
+    },
+    {
+      key: 'afternoon_in',
+      label: 'Afternoon In',
+      enabled: !!s.has_afternoon_in,
+      start: s.afternoon_checkin_start,
+      end: s.afternoon_checkin_end,
+      checkedAt: att.afternoon_check_in
+    },
+    {
+      key: 'afternoon_out',
+      label: 'Afternoon Out',
+      enabled: !!s.has_afternoon_out,
+      start: s.afternoon_checkout_start,
+      end: s.afternoon_checkout_end,
+      checkedAt: att.afternoon_check_out
+    }
+  ]
+  return list
+    .filter((item) => item.enabled)
+    .map((item) => ({
+      key: item.key,
+      label: item.label,
+      range: item.start && item.end ? `${formatTimeLabel(item.start)} – ${formatTimeLabel(item.end)}` : 'Schedule TBA',
+      checked: !!item.checkedAt,
+      checkedTime: item.checkedAt ? formatTimeLabel(item.checkedAt) : ''
+    }))
+})
+
 const openEventModal = (event) => {
   selectedEvent.value = event
   eventModalOpen.value = true
+}
+
+const openTodayEventModal = (rawEvent) => {
+  const mapped = mapEventData(rawEvent)
+  mapped.todaySetting = rawEvent.today_setting || null
+  mapped.studentAttendance = rawEvent.student_attendance || null
+  openEventModal(mapped)
 }
 
 const closeEventModal = () => {
@@ -747,11 +949,29 @@ const loadFeeStats = async () => {
   }
 }
 
+const getLocalDateISO = () => {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+const parseLocalDate = (dateStr) => {
+  if (!dateStr || typeof dateStr !== 'string') return null
+  const isoMatch = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (isoMatch) {
+    return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]))
+  }
+  const d = new Date(dateStr)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
 const mapEventData = (e) => {
-  const name = e.attendance_event?.event_name || e.event_name || 'Unnamed Event'
+  const name = e.attendance_event?.event_name || e.event_name || e.name || 'Unnamed Event'
   const desc = e.attendance_event?.description || e.description || 'No description provided.'
-  const startDate = e.start_date ? new Date(e.start_date) : null
-  const endDate = e.end_date ? new Date(e.end_date) : null
+  const startDate = parseLocalDate(e.start_date)
+  const endDate = parseLocalDate(e.end_date)
   
   const formatOptions = { year: 'numeric', month: 'short', day: 'numeric' }
   const startStr = startDate ? startDate.toLocaleDateString('en-US', formatOptions) : ''
@@ -770,6 +990,13 @@ const mapEventData = (e) => {
   }
 }
 
+const loadHappeningToday = async () => {
+  const result = await getHappeningToday()
+  if (result.success) {
+    todayData.value = result.data
+  }
+}
+
 const loadEvents = async () => {
   try {
     const result = await listInstituteEvents({ per_page: 20 })
@@ -778,13 +1005,15 @@ const loadEvents = async () => {
       const items = responseData.data || responseData
       const eventList = Array.isArray(items) ? items : []
 
-      const now = new Date()
-      // Filter for upcoming or today's events
-      const upcoming = eventList.filter(e => {
-        const end = e.end_date ? new Date(e.end_date) : null
-        const start = e.start_date ? new Date(e.start_date) : null
-        return !end || end >= now || (start && start >= now)
-      })
+      const todayStr = todayData.value.date || getLocalDateISO()
+      // Strictly future non-cancelled events (events spanning today live in Happening Today)
+      const upcoming = eventList
+        .filter(e => {
+          if (e.event_status === 'cancelled') return false
+          const startStr = typeof e.start_date === 'string' ? e.start_date.slice(0, 10) : ''
+          return startStr && startStr > todayStr
+        })
+        .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)))
 
       upcomingEventsCount.value = upcoming.length
       upcomingEventsList.value = upcoming.slice(0, 5).map(mapEventData)
@@ -843,7 +1072,12 @@ const loadRecentPosts = async () => {
 
 const loadDashboard = async () => {
   isLoading.value = true
-  await Promise.allSettled([loadFeeStats(), loadEvents(), loadAttendanceStats(), loadRecentPosts()])
+  await Promise.allSettled([
+    loadFeeStats(),
+    loadAttendanceStats(),
+    loadRecentPosts(),
+    loadHappeningToday().then(() => loadEvents())
+  ])
   isLoading.value = false
 }
 

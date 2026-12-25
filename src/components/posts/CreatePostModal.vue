@@ -125,6 +125,96 @@
                 />
               </div>
 
+              <!-- Feature on Today's Board (Optional progressive disclosure) -->
+              <div class="border-t border-gray-100 pt-3 space-y-3">
+                <div class="flex items-center justify-between gap-3">
+                  <div class="flex items-start gap-2.5 min-w-0">
+                    <div class="w-7 h-7 rounded-lg bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0 text-gray-500 mt-0.5">
+                      <CalendarClock class="w-3.5 h-3.5" />
+                    </div>
+                    <div class="min-w-0">
+                      <p class="text-xs font-semibold text-gray-800 leading-tight">Feature on Today's Board</p>
+                      <p class="text-[11px] text-gray-500 mt-0.5 leading-snug">Pin to students' Happening Today card on selected dates</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-checked="form.featureOnToday"
+                    aria-label="Feature on Today's Board"
+                    :disabled="isSubmitting"
+                    @click="form.featureOnToday = !form.featureOnToday"
+                    class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ic-primary disabled:opacity-50"
+                    :class="form.featureOnToday ? 'bg-ic-primary border-ic-primary' : 'bg-gray-200 border-gray-200'"
+                  >
+                    <span
+                      class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform duration-200"
+                      :class="form.featureOnToday ? 'translate-x-4.5' : 'translate-x-0.5'"
+                    />
+                  </button>
+                </div>
+
+                <div
+                  v-if="form.featureOnToday"
+                  class="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-gray-50/70 border border-gray-200/80 p-3.5"
+                >
+                  <div>
+                    <label for="post-event-start" class="block font-mono text-[10px] font-medium text-gray-500 uppercase tracking-wider mb-1">
+                      Start Date <span class="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="post-event-start"
+                      v-model="form.eventStartDate"
+                      type="date"
+                      :disabled="isSubmitting"
+                      class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-900 tabular-nums focus:border-ic-primary focus:outline-none focus:ring-2 focus:ring-ic-primary/15"
+                    />
+                  </div>
+                  <div>
+                    <label for="post-event-end" class="block font-mono text-[10px] font-medium text-gray-500 uppercase tracking-wider mb-1">
+                      End Date
+                    </label>
+                    <input
+                      id="post-event-end"
+                      v-model="form.eventEndDate"
+                      type="date"
+                      :min="form.eventStartDate || undefined"
+                      :disabled="isSubmitting"
+                      class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-900 tabular-nums focus:border-ic-primary focus:outline-none focus:ring-2 focus:ring-ic-primary/15"
+                    />
+                    <p class="text-[10px] text-gray-400 mt-1">Same day if left blank</p>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label for="post-highlight-title" class="block font-mono text-[10px] font-medium text-gray-500 uppercase tracking-wider mb-1">
+                      Short Headline
+                    </label>
+                    <input
+                      id="post-highlight-title"
+                      v-model="form.highlightTitle"
+                      type="text"
+                      maxlength="140"
+                      placeholder="e.g. Clearance Signing (1st–4th Year)"
+                      :disabled="isSubmitting"
+                      class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-900 placeholder:text-gray-400 focus:border-ic-primary focus:outline-none focus:ring-2 focus:ring-ic-primary/15"
+                    />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label for="post-event-location-time" class="block font-mono text-[10px] font-medium text-gray-500 uppercase tracking-wider mb-1">
+                      Time or Venue
+                    </label>
+                    <input
+                      id="post-event-location-time"
+                      v-model="form.eventLocationOrTime"
+                      type="text"
+                      maxlength="140"
+                      placeholder="e.g. 9:00 AM – 4:00 PM · IC Faculty Room"
+                      :disabled="isSubmitting"
+                      class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-900 placeholder:text-gray-400 focus:border-ic-primary focus:outline-none focus:ring-2 focus:ring-ic-primary/15"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <!-- Inline Media Previews / Uploader Section -->
               <div class="border-t border-gray-100 pt-3">
                 <!-- If Editing: Read-Only Media Strip with Info Note -->
@@ -253,7 +343,8 @@ import {
   Film,
   ChevronDown,
   Check,
-  AlertCircle
+  AlertCircle,
+  CalendarClock
 } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -281,7 +372,12 @@ const imageLoadFailed = ref(false)
 const form = reactive({
   content: '',
   category: 'general',
-  images: []
+  images: [],
+  featureOnToday: false,
+  eventStartDate: '',
+  eventEndDate: '',
+  highlightTitle: '',
+  eventLocationOrTime: ''
 })
 
 const errors = reactive({
@@ -329,7 +425,10 @@ const totalMediaCount = computed(() => {
 })
 
 const isValid = computed(() => {
-  return form.content.trim().length > 0
+  if (!form.content.trim()) return false
+  if (form.featureOnToday && !form.eventStartDate) return false
+  if (form.featureOnToday && form.eventEndDate && form.eventEndDate < form.eventStartDate) return false
+  return true
 })
 
 const categoryList = CATEGORY_LIST
@@ -379,9 +478,19 @@ const resetForm = () => {
   if (props.post) {
     form.content = props.post.content || ''
     form.category = props.post.category || 'general'
+    form.featureOnToday = !!props.post.event_start_date
+    form.eventStartDate = props.post.event_start_date || ''
+    form.eventEndDate = props.post.event_end_date || ''
+    form.highlightTitle = props.post.highlight_title || ''
+    form.eventLocationOrTime = props.post.event_location_or_time || ''
   } else {
     form.content = ''
     form.category = 'general'
+    form.featureOnToday = false
+    form.eventStartDate = ''
+    form.eventEndDate = ''
+    form.highlightTitle = ''
+    form.eventLocationOrTime = ''
   }
   form.images = []
   removeMediaIds.value = []
@@ -400,6 +509,17 @@ const validateForm = () => {
     errors.content = 'Post content is required'
     return false
   }
+
+  if (form.featureOnToday) {
+    if (!form.eventStartDate) {
+      errors.content = 'Select a start date to feature this post on Today’s Board.'
+      return false
+    }
+    if (form.eventEndDate && form.eventEndDate < form.eventStartDate) {
+      errors.content = 'End date cannot be earlier than start date.'
+      return false
+    }
+  }
   
   return true
 }
@@ -410,6 +530,18 @@ const handleSubmit = async () => {
   const postData = {
     content: form.content.trim(),
     category: form.category
+  }
+
+  if (form.featureOnToday) {
+    postData.event_start_date = form.eventStartDate
+    postData.event_end_date = form.eventEndDate || form.eventStartDate
+    postData.highlight_title = form.highlightTitle.trim()
+    postData.event_location_or_time = form.eventLocationOrTime.trim()
+  } else if (isEditing.value) {
+    postData.event_start_date = ''
+    postData.event_end_date = ''
+    postData.highlight_title = ''
+    postData.event_location_or_time = ''
   }
 
   // If creating a post, immediately close modal and publish in background
