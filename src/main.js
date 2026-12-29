@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import { bootstrapTheme } from './stores/theme'
+import { initOpsLogger } from './utils/opsLogger'
 import './assets/main.css'
 
 // Apply theme before Vue mounts to prevent flash of unstyled content
@@ -30,4 +31,5 @@ if (!googleClientId) {
 app.use(vue3GoogleLogin, { 
   clientId: googleClientId || 'dummy-client-id'
 })
+initOpsLogger(app)
 app.mount('#app')
